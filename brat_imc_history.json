@@ -1,0 +1,14 @@
+[
+    {
+        "data": "29/05",
+        "imc": 70.9,
+        "status": "obesidade",
+        "emoji": "🚨"
+    },
+    {
+        "data": "29/05",
+        "imc": 24.0,
+        "status": "peso normal",
+        "emoji": "🔋"
+    }
+]
