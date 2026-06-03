@@ -1,0 +1,620 @@
+
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; image-rendering: pixelated; }
+  body { background: #1a0a2e; }
+  #gameContainer {
+    width: 100%;
+    max-width: 680px;
+    margin: 0 auto;
+    position: relative;
+    font-family: monospace;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    background: #1a0a2e;
+    cursor: pointer;
+  }
+  #ui {
+    position: absolute;
+    top: 8px;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 16px;
+    pointer-events: none;
+  }
+  .score-box {
+    background: rgba(0,0,0,0.6);
+    border: 2px solid #f5c542;
+    padding: 4px 12px;
+    color: #f5c542;
+    font-size: 14px;
+    font-family: monospace;
+    letter-spacing: 1px;
+    image-rendering: pixelated;
+  }
+  #startScreen, #gameOverScreen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(10,5,20,0.88);
+    color: #fff;
+    font-family: monospace;
+    text-align: center;
+    gap: 12px;
+    padding: 20px;
+  }
+  #startScreen h1, #gameOverScreen h1 {
+    font-size: 28px;
+    color: #f5c542;
+    text-shadow: 3px 3px #7b3f00;
+    letter-spacing: 2px;
+  }
+  .pixel-btn {
+    margin-top: 8px;
+    background: #f5c542;
+    color: #3b1a00;
+    border: none;
+    padding: 10px 28px;
+    font-family: monospace;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    border-bottom: 4px solid #7b3f00;
+    border-right: 4px solid #7b3f00;
+    image-rendering: pixelated;
+    letter-spacing: 1px;
+    transition: transform 0.08s;
+  }
+  .pixel-btn:active { transform: translate(2px,2px); border-bottom-width: 2px; border-right-width: 2px; }
+  .subtitle { color: #a0d8ef; font-size: 13px; }
+  .final-score { font-size: 22px; color: #4dff91; }
+  .high-score { font-size: 14px; color: #f5c542; }
+  #controls-hint {
+    position: absolute;
+    bottom: 8px;
+    left: 0; right: 0;
+    text-align: center;
+    color: rgba(255,255,255,0.35);
+    font-family: monospace;
+    font-size: 11px;
+    pointer-events: none;
+  }
+</style>
+
+<div id="gameContainer">
+  <canvas id="gameCanvas" width="680" height="240"></canvas>
+  <div id="ui">
+    <div class="score-box">🍋 <span id="scoreDisplay">0</span></div>
+    <div class="score-box">MELHOR: <span id="hiDisplay">0</span></div>
+  </div>
+  <div id="startScreen">
+    <h1>🦊 LEMUR KONG</h1>
+    <p class="subtitle">Colete frutas e desvie dos obstáculos!</p>
+    <div style="margin: 8px 0; color: #ccc; font-size: 12px;">
+      <span style="color:#f5c542">ESPAÇO / TOQUE</span> → Pular &nbsp;|&nbsp; <span style="color:#f5c542">↓</span> → Agachar
+    </div>
+    <button class="pixel-btn" id="startBtn">▶ JOGAR</button>
+  </div>
+  <div id="gameOverScreen" style="display:none;">
+    <h1>GAME OVER</h1>
+    <div class="final-score">Pontuação: <span id="finalScore">0</span></div>
+    <div class="high-score">Recorde: <span id="finalHi">0</span></div>
+    <button class="pixel-btn" id="restartBtn">↺ JOGAR NOVAMENTE</button>
+  </div>
+  <div id="controls-hint">ESPAÇO / TOQUE = Pular &nbsp;|&nbsp; ↓ = Agachar</div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+const W = 680, H = 240;
+const GROUND = H - 36;
+let gameState = 'start';
+let score = 0, hiScore = 0, frame = 0, speed = 3;
+let particles = [];
+
+// ---- PIXEL ART HELPERS ----
+function pixelRect(x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.round(x), Math.round(y), w, h);
+}
+
+// ---- DRAW LEMUR ----
+// Pixel lemur: 16x20
+const lemurColors = {
+  body: '#c8a87a', darkBody: '#7a5230', white: '#f5f0e8',
+  black: '#111', eye: '#ff4444', tail: '#c8a87a', tailStripe: '#111',
+  nose: '#ff8888', ear: '#e08060'
+};
+
+function drawLemur(x, y, frame, crouching) {
+  const f = Math.floor(frame / 6) % 4;
+  const cy = crouching ? y + 8 : y;
+  const ch = crouching ? 0.65 : 1;
+
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(cy));
+  if (crouching) ctx.scale(1, ch);
+
+  // TAIL (behind body)
+  for (let i = 0; i < 7; i++) {
+    const tx = -4 + Math.sin(i * 0.8 + frame * 0.15) * 3;
+    const ty = 14 - i * 2;
+    pixelRect(tx, ty, 3, 3, i % 2 === 0 ? lemurColors.tail : lemurColors.tailStripe);
+  }
+
+  // BODY
+  pixelRect(2, 4, 12, 14, lemurColors.body);
+  pixelRect(4, 2, 8, 4, lemurColors.body);
+  // Belly
+  pixelRect(4, 8, 8, 8, lemurColors.white);
+
+  // EARS
+  pixelRect(3, 0, 4, 4, lemurColors.darkBody);
+  pixelRect(10, 0, 4, 4, lemurColors.darkBody);
+  pixelRect(4, 1, 2, 2, lemurColors.ear);
+  pixelRect(11, 1, 2, 2, lemurColors.ear);
+
+  // HEAD (dark face mask)
+  pixelRect(4, 2, 8, 6, lemurColors.body);
+  pixelRect(4, 2, 3, 5, lemurColors.black);  // left mask
+  pixelRect(9, 2, 3, 5, lemurColors.black);  // right mask
+
+  // EYES
+  pixelRect(5, 3, 2, 2, lemurColors.eye);
+  pixelRect(9, 3, 2, 2, lemurColors.eye);
+  pixelRect(5, 3, 1, 1, '#ff0000');
+  pixelRect(9, 3, 1, 1, '#ff0000');
+
+  // NOSE
+  pixelRect(7, 6, 2, 2, lemurColors.nose);
+
+  // ARMS (animated)
+  const arm1 = f < 2 ? 0 : 2;
+  const arm2 = f < 2 ? 2 : 0;
+  pixelRect(0, 6 + arm1, 3, 8, lemurColors.darkBody);
+  pixelRect(13, 6 + arm2, 3, 8, lemurColors.darkBody);
+  pixelRect(0, 12 + arm1, 3, 2, lemurColors.body);
+  pixelRect(13, 12 + arm2, 3, 2, lemurColors.body);
+
+  // LEGS (animated)
+  const leg1 = f % 2 === 0 ? 0 : 3;
+  const leg2 = f % 2 === 0 ? 3 : 0;
+  pixelRect(4, 18, 4, 4 + leg1, lemurColors.darkBody);
+  pixelRect(8, 18, 4, 4 + leg2, lemurColors.darkBody);
+  pixelRect(4, 20 + leg1, 4, 2, '#7a5230');
+  pixelRect(8, 20 + leg2, 4, 2, '#7a5230');
+
+  ctx.restore();
+}
+
+// ---- DRAW TREE ----
+function drawTree(x, y, h) {
+  // trunk
+  pixelRect(x + 4, y + h - 20, 8, 20, '#5c3a1e');
+  pixelRect(x + 5, y + h - 20, 6, 18, '#7b4f2a');
+  // foliage layers
+  const greens = ['#2d6a1f', '#3d8a28', '#4daa32', '#3d8a28'];
+  const layers = [[x-2, y+h-42, 20, 14], [x-6, y+h-56, 28, 16], [x-4, y+h-68, 24, 14], [x, y+h-78, 16, 12]];
+  layers.forEach(([lx,ly,lw,lh], i) => {
+    pixelRect(lx, ly, lw, lh, greens[i%4]);
+    pixelRect(lx+2, ly+2, lw-4, lh-4, greens[(i+1)%4]);
+  });
+}
+
+// ---- DRAW FRUIT (star fruit / lemur snack) ----
+function drawFruit(x, y) {
+  // Yellow star fruit
+  pixelRect(x+2, y, 4, 8, '#f5e642');
+  pixelRect(x, y+2, 8, 4, '#f5e642');
+  pixelRect(x+1, y+1, 6, 6, '#ffe820');
+  pixelRect(x+3, y+3, 2, 2, '#fff');
+}
+
+// ---- DRAW LOG OBSTACLE ----
+function drawLog(x, y, w, h) {
+  pixelRect(x, y, w, h, '#6b3a1f');
+  pixelRect(x+2, y+2, w-4, 4, '#8b5030');
+  for (let i = 0; i < w; i += 6) {
+    pixelRect(x+i, y, 2, h, '#4a2810');
+  }
+  pixelRect(x, y, w, 3, '#9b6040');
+  pixelRect(x, y+h-3, w, 3, '#4a2810');
+}
+
+// ---- DRAW BIRD ----
+function drawBird(x, y, f) {
+  const wing = Math.floor(f/4) % 2;
+  pixelRect(x+2, y+2, 8, 5, '#8b4513');
+  pixelRect(x+8, y+3, 4, 3, '#c86030');
+  pixelRect(x+10, y+4, 4, 2, '#ff8040');
+  pixelRect(x+8, y+2, 2, 2, '#111');
+  if (wing === 0) {
+    pixelRect(x, y, 12, 3, '#6b3010');
+    pixelRect(x+2, y-2, 8, 3, '#5a2800');
+  } else {
+    pixelRect(x, y+5, 12, 3, '#6b3010');
+    pixelRect(x+2, y+7, 8, 3, '#5a2800');
+  }
+}
+
+// ---- PARALLAX BACKGROUND LAYERS ----
+let bgOffset1 = 0, bgOffset2 = 0, bgOffset3 = 0;
+let stars = Array.from({length: 30}, () => ({x: Math.random()*W, y: Math.random()*(H*0.5)}));
+
+function drawBackground() {
+  // Sky gradient (simulated with bands)
+  for (let i = 0; i < H; i += 4) {
+    const t = i / H;
+    const r = Math.round(20 + t * 10);
+    const g = Math.round(8 + t * 35);
+    const b = Math.round(40 + t * 60);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(0, i, W, 4);
+  }
+
+  // Stars (twinkle)
+  stars.forEach((s, i) => {
+    const bright = Math.sin(frame * 0.05 + i) > 0.3;
+    ctx.fillStyle = bright ? '#fff' : '#aaa';
+    ctx.fillRect(s.x, s.y, 2, 2);
+  });
+
+  // Moon
+  ctx.fillStyle = '#fffde0';
+  ctx.beginPath();
+  ctx.arc(W - 60, 30, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#c8d8e0';
+  ctx.beginPath();
+  ctx.arc(W - 54, 26, 13, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Far mountains (slowest parallax)
+  ctx.fillStyle = '#2a1545';
+  const mts = [0,80,160,240,320,400,480,560,640];
+  mts.forEach(mx => {
+    const ox = ((mx - bgOffset1 * 0.2) % (W + 80) + W + 80) % (W + 80) - 80;
+    ctx.beginPath();
+    ctx.moveTo(ox, H - 60);
+    ctx.lineTo(ox + 40, H - 110);
+    ctx.lineTo(ox + 80, H - 60);
+    ctx.closePath();
+    ctx.fill();
+  });
+
+  // Mid mountains
+  ctx.fillStyle = '#1e0f35';
+  [40,180,320,460,600].forEach(mx => {
+    const ox = ((mx - bgOffset2 * 0.4) % (W + 100) + W + 100) % (W + 100) - 100;
+    ctx.beginPath();
+    ctx.moveTo(ox, H - 45);
+    ctx.lineTo(ox + 50, H - 105);
+    ctx.lineTo(ox + 100, H - 45);
+    ctx.closePath();
+    ctx.fill();
+  });
+
+  // Forest silhouette far
+  ctx.fillStyle = '#0e0520';
+  for (let tx = -(bgOffset3 * 0.6 % 80); tx < W + 80; tx += 80) {
+    const h2 = 50 + Math.sin(tx * 0.3) * 20;
+    ctx.fillRect(Math.round(tx), H - 36 - h2, 18, h2);
+    ctx.beginPath();
+    ctx.moveTo(Math.round(tx) - 10, H - 36 - h2);
+    ctx.lineTo(Math.round(tx) + 9, H - 36 - h2 - 20);
+    ctx.lineTo(Math.round(tx) + 28, H - 36 - h2);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Ground
+  ctx.fillStyle = '#1a3a10';
+  ctx.fillRect(0, GROUND, W, H - GROUND);
+  ctx.fillStyle = '#2a5a18';
+  ctx.fillRect(0, GROUND, W, 6);
+  // Ground details
+  for (let gx = -(bgOffset3 % 20); gx < W; gx += 20) {
+    ctx.fillStyle = '#3a7a22';
+    ctx.fillRect(Math.round(gx), GROUND, 8, 4);
+    ctx.fillRect(Math.round(gx) + 12, GROUND + 2, 6, 3);
+  }
+}
+
+// ---- GAME ENTITIES ----
+let lemur, obstacles, fruits, trees, birds;
+
+function initGame() {
+  score = 0; frame = 0; speed = 3;
+  particles = [];
+  lemur = {
+    x: 60, y: GROUND - 24, vy: 0, jumping: false, crouching: false,
+    alive: true, jumpCount: 0, w: 16, h: 24, invincible: 0
+  };
+  obstacles = [];
+  fruits = [];
+  trees = [];
+  birds = [];
+
+  // Initial trees
+  for (let i = 0; i < 5; i++) {
+    trees.push({x: 100 + i * 180, h: 60 + Math.random() * 40});
+  }
+}
+
+function spawnObstacle() {
+  const type = Math.random();
+  if (type < 0.5) {
+    const h = 18 + Math.floor(Math.random() * 20);
+    obstacles.push({x: W + 20, y: GROUND - h, w: 20 + Math.floor(Math.random()*16), h, type: 'log'});
+  } else if (type < 0.75) {
+    obstacles.push({x: W + 20, y: GROUND - 36, w: 36, h: 36, type: 'log_big'});
+  }
+}
+
+function spawnBird() {
+  const yLevels = [GROUND - 55, GROUND - 70, GROUND - 85];
+  birds.push({x: W + 20, y: yLevels[Math.floor(Math.random()*3)], w: 16, h: 10});
+}
+
+function spawnFruit() {
+  const yPos = Math.random() < 0.4 ? GROUND - 28 : GROUND - 55 - Math.random() * 20;
+  fruits.push({x: W + 20, y: yPos, collected: false, animFrame: 0});
+}
+
+function addParticles(x, y, color, count = 8) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 4,
+      vy: -Math.random() * 4 - 1,
+      life: 30 + Math.random() * 20,
+      maxLife: 50,
+      color,
+      size: 2 + Math.floor(Math.random() * 3)
+    });
+  }
+}
+
+function rectOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+let obstacleTimer = 0, fruitTimer = 0, birdTimer = 0, treeTimer = 0;
+
+function update() {
+  if (gameState !== 'playing') return;
+  frame++;
+
+  // Speed increase
+  speed = 3 + Math.floor(score / 20) * 0.3;
+
+  // Parallax offsets
+  bgOffset1 += speed * 0.3;
+  bgOffset2 += speed * 0.6;
+  bgOffset3 += speed;
+
+  // --- LEMUR PHYSICS ---
+  if (!lemur.crouching) {
+    lemur.vy += 0.55;
+  } else {
+    lemur.vy += 0.7;
+  }
+  lemur.y += lemur.vy;
+
+  const groundY = GROUND - (lemur.crouching ? 16 : 24);
+  if (lemur.y >= groundY) {
+    lemur.y = groundY;
+    lemur.vy = 0;
+    lemur.jumping = false;
+    lemur.jumpCount = 0;
+  }
+
+  if (lemur.invincible > 0) lemur.invincible--;
+
+  // --- SPAWN ---
+  obstacleTimer++;
+  fruitTimer++;
+  birdTimer++;
+  treeTimer++;
+
+  const spawnRate = Math.max(55, 110 - score);
+  if (obstacleTimer > spawnRate && Math.random() < 0.7) {
+    spawnObstacle();
+    obstacleTimer = 0;
+  }
+  if (fruitTimer > 45) {
+    spawnFruit();
+    fruitTimer = 0;
+  }
+  if (birdTimer > Math.max(90, 160 - score) && Math.random() < 0.5) {
+    spawnBird();
+    birdTimer = 0;
+  }
+  if (treeTimer > 120) {
+    trees.push({x: W + 20, h: 60 + Math.random() * 50});
+    treeTimer = 0;
+  }
+
+  // --- MOVE ENTITIES ---
+  obstacles.forEach(o => { o.x -= speed; });
+  fruits.forEach(f => { f.x -= speed; f.animFrame++; });
+  birds.forEach(b => { b.x -= speed * 1.4; });
+  trees.forEach(t => { t.x -= speed * 0.8; });
+  particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += 0.1; p.life--; });
+
+  // Cleanup
+  obstacles = obstacles.filter(o => o.x > -60);
+  fruits = fruits.filter(f => f.x > -20);
+  birds = birds.filter(b => b.x > -30);
+  trees = trees.filter(t => t.x > -80);
+  particles = particles.filter(p => p.life > 0);
+
+  // --- LEMUR HITBOX ---
+  const lhb = { x: lemur.x + 2, y: lemur.y + 2, w: lemur.w - 4, h: lemur.crouching ? 16 : lemur.h - 4 };
+
+  // --- FRUIT COLLECTION ---
+  fruits.forEach(f => {
+    if (!f.collected) {
+      const fhb = { x: f.x, y: f.y, w: 8, h: 8 };
+      if (rectOverlap(lhb, fhb)) {
+        f.collected = true;
+        score++;
+        addParticles(f.x + 4, f.y + 4, '#f5e642', 10);
+        document.getElementById('scoreDisplay').textContent = score;
+        if (score > hiScore) {
+          hiScore = score;
+          document.getElementById('hiDisplay').textContent = hiScore;
+        }
+      }
+    }
+  });
+
+  // --- OBSTACLE COLLISION ---
+  if (lemur.invincible === 0) {
+    obstacles.forEach(o => {
+      if (rectOverlap(lhb, o)) {
+        addParticles(lemur.x + 8, lemur.y + 12, '#ff4444', 15);
+        gameState = 'gameover';
+        document.getElementById('finalScore').textContent = score;
+        document.getElementById('finalHi').textContent = hiScore;
+        document.getElementById('gameOverScreen').style.display = 'flex';
+      }
+    });
+    birds.forEach(b => {
+      const bhb = {x: b.x, y: b.y, w: b.w, h: b.h};
+      if (rectOverlap(lhb, bhb)) {
+        addParticles(lemur.x + 8, lemur.y + 8, '#ff4444', 15);
+        gameState = 'gameover';
+        document.getElementById('finalScore').textContent = score;
+        document.getElementById('finalHi').textContent = hiScore;
+        document.getElementById('gameOverScreen').style.display = 'flex';
+      }
+    });
+  }
+
+  // Score over time
+  if (frame % 12 === 0) {
+    score++;
+    document.getElementById('scoreDisplay').textContent = score;
+    if (score > hiScore) {
+      hiScore = score;
+      document.getElementById('hiDisplay').textContent = hiScore;
+    }
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  drawBackground();
+
+  // Trees (decorative)
+  trees.forEach(t => drawTree(t.x, GROUND, t.h));
+
+  // Obstacles
+  obstacles.forEach(o => drawLog(o.x, o.y, o.w, o.h));
+
+  // Birds
+  birds.forEach(b => drawBird(b.x, b.y, frame));
+
+  // Fruits
+  fruits.forEach(f => {
+    if (!f.collected) {
+      const bob = Math.sin(f.animFrame * 0.15) * 2;
+      drawFruit(f.x, f.y + bob);
+    }
+  });
+
+  // Particles
+  particles.forEach(p => {
+    ctx.globalAlpha = p.life / p.maxLife;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+  });
+  ctx.globalAlpha = 1;
+
+  // Lemur
+  if (gameState === 'playing' || gameState === 'gameover') {
+    const visible = lemur.invincible === 0 || Math.floor(lemur.invincible / 4) % 2 === 0;
+    if (visible) {
+      drawLemur(lemur.x, lemur.y, frame, lemur.crouching);
+    }
+  }
+
+  // Speed indicator (bottom right)
+  if (gameState === 'playing') {
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fillRect(W - 80, H - 26, 78, 18);
+    ctx.fillStyle = '#4dff91';
+    ctx.font = '10px monospace';
+    ctx.fillText(`SPD: ${speed.toFixed(1)}x`, W - 74, H - 13);
+  }
+}
+
+function gameLoop() {
+  update();
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+// ---- INPUT ----
+function doJump() {
+  if (gameState !== 'playing') return;
+  if (lemur.jumpCount < 2) {
+    lemur.vy = -10;
+    lemur.jumping = true;
+    lemur.jumpCount++;
+    addParticles(lemur.x + 8, lemur.y + 20, '#a0d8ef', 5);
+  }
+}
+
+function doCrouch(on) {
+  if (gameState !== 'playing') return;
+  lemur.crouching = on;
+}
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); doJump(); }
+  if (e.code === 'ArrowDown') { e.preventDefault(); doCrouch(true); }
+});
+document.addEventListener('keyup', e => {
+  if (e.code === 'ArrowDown') doCrouch(false);
+});
+
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const touch = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  const relY = (touch.clientY - rect.top) / rect.height;
+  if (relY > 0.7) doCrouch(true);
+  else doJump();
+}, {passive: false});
+canvas.addEventListener('touchend', e => { doCrouch(false); }, {passive: false});
+canvas.addEventListener('click', () => {
+  if (gameState === 'playing') doJump();
+});
+
+document.getElementById('startBtn').addEventListener('click', () => {
+  initGame();
+  gameState = 'playing';
+  document.getElementById('startScreen').style.display = 'none';
+  document.getElementById('gameOverScreen').style.display = 'none';
+});
+
+document.getElementById('restartBtn').addEventListener('click', () => {
+  initGame();
+  gameState = 'playing';
+  document.getElementById('gameOverScreen').style.display = 'none';
+});
+
+initGame();
+gameLoop();
+</script>
