@@ -24,8 +24,23 @@
             box-sizing: border-box;
         }
 
+        /* Animação estilo balada para o cabeçalho */
+        @keyframes bratPulse {
+            0% {
+                background-color: #21fd0d;
+                box-shadow: 0 0 10px #2bff00;
+            }
+            50% {
+                background-color: #0e8e00; /* Tom mais escuro no meio do pulso */
+                box-shadow: 0 0 0px transparent;
+            }
+            100% {
+                background-color: #21fd0d;
+                box-shadow: 0 0 10px #21fd0d;
+            }
+        }
+
         .header-brat {
-            background-color: #21fd0d; /* Verde limão brat */
             color: #000000;
             font-weight: bold;
             text-align: center;
@@ -34,6 +49,8 @@
             text-transform: lowercase;
             letter-spacing: -1px;
             margin-bottom: 20px;
+            /* Aplica a animação: 2 segundos de duração, infinita e suave (ease-in-out) */
+            animation: bratPulse 2s infinite ease-in-out;
         }
 
         h2, h3 {
@@ -170,24 +187,18 @@
 </div>
 
 <script>
-    // Nome da chave do "banco de dados JSON" no LocalStorage da Web
     const CHAVE_JSON_WEB = "brat_imc_history_web";
 
-    // Executa assim que a página carrega para desenhar o histórico na tela
     document.addEventListener("DOMContentLoaded", atualizarTelaHistorico);
 
-    // Função para carregar o histórico simulando a leitura do arquivo JSON
     function carregarHistorico() {
         const dados = localStorage.getItem(CHAVE_JSON_WEB);
-        // Se existir dados, transforma a string JSON de volta em Array, se não, retorna array vazio
         return dados ? JSON.parse(dados) : [];
     }
 
-    // Função para salvar no histórico limitando a 5 registros (igual ao seu fatiamento em Python)
     function salvarNoHistorico(imc, status, emoji) {
         let historico = carregarHistorico();
 
-        // Captura data atual formatada como DD/MM
         const hoje = new Date();
         const dia = String(hoje.getDate()).padStart(2, '0');
         const mes = String(hoje.getMonth() + 1).padStart(2, '0');
@@ -200,19 +211,15 @@
             emoji: emoji
         };
 
-        // Insere no topo
         historico.unshift(novoRegistro);
-        // Mantém apenas os 5 primeiros
         historico = historico.slice(0, 5);
 
-        // Salva de volta no "banco" convertendo o Array para String JSON
         localStorage.setItem(CHAVE_JSON_WEB, JSON.stringify(historico));
     }
 
-    // Atualiza a lista visual do histórico na página
     function atualizarTelaHistorico() {
         const listaElemento = document.getElementById("historicoLista");
-        listaElemento.innerHTML = ""; // Limpa a lista antiga
+        listaElemento.innerHTML = "";
 
         const historico = carregarHistorico();
 
@@ -228,7 +235,6 @@
         }
     }
 
-    // Lógica matemática idêntica ao seu script Python
     function calcularIMC() {
         const peso = parseFloat(document.getElementById("peso").value);
         const altura = parseFloat(document.getElementById("altura").value);
@@ -238,7 +244,6 @@
             return;
         }
 
-        // Calcula o IMC e arredonda para 1 casa decimal
         const imc = parseFloat((peso / (altura * altura)).toFixed(1));
         let status = "";
         let emoji = "";
@@ -262,18 +267,15 @@
             conselho = "alerta vermelho! dropa um pouco o ritmo e foca na saúde pra não dar pane no sistema. 🛑";
         }
 
-        // Salva no banco JSON da web e atualiza o painel de picos
         salvarNoHistorico(imc, status, emoji);
         atualizarTelaHistorico();
 
-        // Exibe o bloco de resultado na tela
         document.getElementById("resultadoImc").innerText = `${emoji} imc: ${imc} ${emoji}`;
         document.getElementById("resultadoStatus").innerText = `» status: ${status} «`;
         document.getElementById("resultadoConselho").innerText = conselho;
         document.getElementById("resultadoBox").style.display = "block";
     }
 
-    // Limpa o banco de dados da web
     function limparHistorico() {
         localStorage.removeItem(CHAVE_JSON_WEB);
         atualizarTelaHistorico();
@@ -283,7 +285,6 @@
         alert("[Histórico web resetado com sucesso!]");
     }
 
-    // Nova função: Exporta e baixa o arquivo JSON real gerado na Web
     function baixarArquivoJSON() {
         const historico = carregarHistorico();
 
@@ -292,21 +293,16 @@
             return;
         }
 
-        // Transforma o array em texto JSON idêntico ao formato gerado pelo Python (indent de 4 espaços)
         const jsonString = JSON.stringify(historico, null, 4);
-        
-        // Cria um arquivo virtual na memória do navegador
         const blob = new Blob([jsonString], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         
-        // Cria um link temporário oculto e simula o clique de download
         const link = document.createElement("a");
         link.href = url;
-        link.download = "brat_imc_history_web.json"; // Nome do arquivo gerado
+        link.download = "brat_imc_history_web.json";
         document.body.appendChild(link);
         link.click();
         
-        // Remove o elemento fantasma e limpa a memória do navegador
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
     }
