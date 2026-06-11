@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>brat imc - web</title>
+    <style>
+        /* Estética BRAT: Fundo preto, fontes limpas e o verde-limão marcante */
+        body {
+            background-color: #000000;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 450px;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .header-brat {
+            background-color: #21fd0d; /* Verde limão brat */
+            color: #000000;
+            font-weight: bold;
+            text-align: center;
+            padding: 15px;
+            font-size: 24px;
+            text-transform: lowercase;
+            letter-spacing: -1px;
+            margin-bottom: 20px;
+        }
+
+        h2, h3 {
+            font-weight: bold;
+            margin-top: 0;
+        }
+
+        .section {
+            border-top: 2px solid #ffffff;
+            border-bottom: 2px solid #ffffff;
+            padding: 15px 0;
+            margin-bottom: 20px;
+        }
+
+        .historico-lista {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .historico-item {
+            padding: 8px 0;
+            font-size: 16px;
+        }
+
+        .form-grupo {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        input[type="number"] {
+            width: 100%;
+            padding: 10px;
+            background-color: #111;
+            border: 1px solid #ffffff;
+            color: #ffffff;
+            font-size: 16px;
+            box-sizing: border-box;
+        }
+
+        .btn-container {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            flex: 1;
+            padding: 12px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+        }
+
+        .btn-calcular {
+            background-color: #21fd0d;
+            color: #000000;
+            width: 100%;
+        }
+
+        .btn-baixar {
+            background-color: #ffffff;
+            color: #000000;
+        }
+
+        .btn-limpar {
+            background-color: #333333;
+            color: #ffffff;
+        }
+
+        .resultado-box {
+            margin-top: 20px;
+            border: 2px solid #ffffff;
+            padding: 20px;
+            text-align: center;
+            display: none;
+        }
+
+        .conselho-brat {
+            background-color:#21fd0d;
+            color: #000000;
+            padding: 10px;
+            font-weight: bold;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header-brat">brat imc</div>
+
+    <div class="section">
+        <h3>📜 histórico de picos:</h3>
+        <ul id="historicoLista" class="historico-lista">
+        </ul>
+    </div>
+
+    <div class="form-grupo">
+        <label for="peso">⚖️ insira seu peso (kg):</label>
+        <input type="number" id="peso" step="0.1" placeholder="ex: 70">
+    </div>
+
+    <div class="form-grupo">
+        <label for="altura">📏 insira sua altura (m):</label>
+        <input type="number" id="altura" step="0.01" placeholder="ex: 1.75">
+    </div>
+
+    <div class="btn-container">
+        <button class="btn-calcular" onclick="calcularIMC()">✨ calcular pico</button>
+        <div class="btn-row">
+            <button class="btn-baixar" onclick="baixarArquivoJSON()">📥 baixar json</button>
+            <button class="btn-limpar" onclick="limparHistorico()">🗑️ resetar</button>
+        </div>
+    </div>
+
+    <div id="resultadoBox" class="resultado-box">
+        <h3 id="resultadoImc"></h3>
+        <p id="resultadoStatus" style="text-transform: uppercase; font-weight: bold;"></p>
+        <div id="resultadoConselho" class="conselho-brat"></div>
+    </div>
+</div>
+
+<script>
+    // Nome da chave do "banco de dados JSON" no LocalStorage da Web
+    const CHAVE_JSON_WEB = "brat_imc_history_web";
+
+    // Executa assim que a página carrega para desenhar o histórico na tela
+    document.addEventListener("DOMContentLoaded", atualizarTelaHistorico);
+
+    // Função para carregar o histórico simulando a leitura do arquivo JSON
+    function carregarHistorico() {
+        const dados = localStorage.getItem(CHAVE_JSON_WEB);
+        // Se existir dados, transforma a string JSON de volta em Array, se não, retorna array vazio
+        return dados ? JSON.parse(dados) : [];
+    }
+
+    // Função para salvar no histórico limitando a 5 registros (igual ao seu fatiamento em Python)
+    function salvarNoHistorico(imc, status, emoji) {
+        let historico = carregarHistorico();
+
+        // Captura data atual formatada como DD/MM
+        const hoje = new Date();
+        const dia = String(hoje.getDate()).padStart(2, '0');
+        const mes = String(hoje.getMonth() + 1).padStart(2, '0');
+        const dataFormatada = `${dia}/${mes}`;
+
+        const novoRegistro = {
+            data: dataFormatada,
+            imc: imc,
+            status: status,
+            emoji: emoji
+        };
+
+        // Insere no topo
+        historico.unshift(novoRegistro);
+        // Mantém apenas os 5 primeiros
+        historico = historico.slice(0, 5);
+
+        // Salva de volta no "banco" convertendo o Array para String JSON
+        localStorage.setItem(CHAVE_JSON_WEB, JSON.stringify(historico));
+    }
+
+    // Atualiza a lista visual do histórico na página
+    function atualizarTelaHistorico() {
+        const listaElemento = document.getElementById("historicoLista");
+        listaElemento.innerHTML = ""; // Limpa a lista antiga
+
+        const historico = carregarHistorico();
+
+        if (historico.length === 0) {
+            listaElemento.innerHTML = `<li class="historico-item">ℹ️ vazio... nenhum pico registrado ainda.</li>`;
+        } else {
+            historico.forEach(item => {
+                const li = document.createElement("li");
+                li.className = "historico-item";
+                li.innerHTML = `🗓️ ${item.data} ➡️ imc: ${item.imc} | ${item.emoji} ${item.status}`;
+                listaElemento.appendChild(li);
+            });
+        }
+    }
+
+    // Lógica matemática idêntica ao seu script Python
+    function calcularIMC() {
+        const peso = parseFloat(document.getElementById("peso").value);
+        const altura = parseFloat(document.getElementById("altura").value);
+
+        if (!peso || !altura || peso <= 0 || altura <= 0) {
+            alert("❌ erro: insira números válidos (ex: 70 e 1.75).");
+            return;
+        }
+
+        // Calcula o IMC e arredonda para 1 casa decimal
+        const imc = parseFloat((peso / (altura * altura)).toFixed(1));
+        let status = "";
+        let emoji = "";
+        let conselho = "";
+
+        if (imc < 18.5) {
+            status = "abaixo do peso";
+            emoji = "🪫";
+            conselho = "energia baixa! foca em se alimentar bem pra aguentar a fritação. 🔋";
+        } else if (imc >= 18.5 && imc < 25) {
+            status = "peso normal";
+            emoji = "🔋";
+            conselho = "clubber saudável! tudo certo, mantenha o ritmo e quebre tudo na pista. 🏎️";
+        } else if (imc >= 25 && imc < 30) {
+            status = "sobrepeso";
+            emoji = "⚡";
+            conselho = "ritmo acelerado! dá uma segurada no drop e cuida do cardio pra não estufar. 🧊";
+        } else {
+            status = "obesidade";
+            emoji = "🚨";
+            conselho = "alerta vermelho! dropa um pouco o ritmo e foca na saúde pra não dar pane no sistema. 🛑";
+        }
+
+        // Salva no banco JSON da web e atualiza o painel de picos
+        salvarNoHistorico(imc, status, emoji);
+        atualizarTelaHistorico();
+
+        // Exibe o bloco de resultado na tela
+        document.getElementById("resultadoImc").innerText = `${emoji} imc: ${imc} ${emoji}`;
+        document.getElementById("resultadoStatus").innerText = `» status: ${status} «`;
+        document.getElementById("resultadoConselho").innerText = conselho;
+        document.getElementById("resultadoBox").style.display = "block";
+    }
+
+    // Limpa o banco de dados da web
+    function limparHistorico() {
+        localStorage.removeItem(CHAVE_JSON_WEB);
+        atualizarTelaHistorico();
+        document.getElementById("resultadoBox").style.display = "none";
+        document.getElementById("peso").value = "";
+        document.getElementById("altura").value = "";
+        alert("[Histórico web resetado com sucesso!]");
+    }
+
+    // Nova função: Exporta e baixa o arquivo JSON real gerado na Web
+    function baixarArquivoJSON() {
+        const historico = carregarHistorico();
+
+        if (historico.length === 0) {
+            alert("❌ Não há registros no histórico para exportar.");
+            return;
+        }
+
+        // Transforma o array em texto JSON idêntico ao formato gerado pelo Python (indent de 4 espaços)
+        const jsonString = JSON.stringify(historico, null, 4);
+        
+        // Cria um arquivo virtual na memória do navegador
+        const blob = new Blob([jsonString], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        
+        // Cria um link temporário oculto e simula o clique de download
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "brat_imc_history_web.json"; // Nome do arquivo gerado
+        document.body.appendChild(link);
+        link.click();
+        
+        // Remove o elemento fantasma e limpa a memória do navegador
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+</script>
+
+</body>
+</html>
